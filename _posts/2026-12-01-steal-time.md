@@ -3,7 +3,7 @@ title: VM에 배포한 컨테이너가 아무것도 안했는데 갑자기 CPU �
 date: 2026-12-01 01:06:00 +0900
 categories: [Kernel, Container]
 tags: [kernel, container]
-media_subpath: /assets/img/posts/steal-time/
+media_subpath: /assets/img/steal-time/
 ---
 
 # VM에 배포한 컨테이너가 아무것도 안했는데 갑자기 CPU 사용률이 증가했어요. 이게 착시라고요?
@@ -216,7 +216,7 @@ system_usec 0
 
 이제 CPU 사용률이 30%정도 측정할 수 있도록 아래 `python3` 코드를 작성합니다.
 
-```python3
+```python
 # workload.py
 import time
 
@@ -316,7 +316,7 @@ usage: 5995ms / wall: 10008ms
 
 ![alt text](image-3.png)
 
-```C
+```c
 DEFINE_IDTENTRY_SYSVEC(sysvec_apic_timer_interrupt)
 {
    [...]
@@ -339,7 +339,7 @@ static void local_apic_timer_interrupt(void)
 
 > 실제 VM의 경우 주기성모드를 흉내내는 느낌으로 진행됩니다. oneshot으로 1틱뒤를 예약하는 느낌으로...
 
-```C
+```c
 static void tick_periodic(int cpu)
 {
 	if (tick_do_timer_cpu == cpu) {
@@ -359,7 +359,7 @@ static void tick_periodic(int cpu)
 
 `update_process_times`는 매 TICK마다 각 CPU마다 현재 CPU를 사용하고 있는 태스크(current)의 CPU 사용 시간을 측정하고 타이머, 스케줄링 판단을 처리하는 함수입니다. 
 
-```C
+```c
 void update_process_times(int user_tick)
 {
 	/* 지금 이 CPU에서 돌고 있던 태스크 */
@@ -384,7 +384,7 @@ void update_process_times(int user_tick)
 
 **run_local_timers** 함수는 TICK마다 각 CPU에서 만료된 타이머가 있는지 확인하고 부팅시 설정된 주기모드(Periodic)에서 고해상도 모드로 전환하는 로직을 담당합니다. 조금 더 풀자면 고해상도 모드라면 바로 끝내고 고해상도 모드로 전환이 가능하다면 `hrtimer_switch_to_hres` 함수를 호출합니다.
 
-```C
+```c
 static void hrtimer_switch_to_hres(void)
 {
 	if (tick_init_highres()) {
@@ -405,7 +405,7 @@ static void hrtimer_switch_to_hres(void)
 
 이제 마지막 관문입니다. `scheduler_tick` 함수는 런큐(run queue)가 CPU위에서 동작했던 실행 시간을 측정하고 저장합니다.
 
-```C
+```c
 void scheduler_tick(void)
 {
 	int cpu = smp_processor_id();
@@ -422,7 +422,7 @@ void scheduler_tick(void)
 ```
 굉장히 매우 중요한 함수 입니다. `update_rq_clock` 함수는 런큐(rq, run queue)의 필드 중 3개 필드에 이전 시간과 현재 시간의 차이를 계산한 delta값을 더합니다. 이때 delta값은 `CONFIG_PARAVIRT_TIME_ACCOUNTING` 커널 컨피그가 켜져있다면 `steal time` 그리고 `CONFIG_IRQ_TIME_ACCOUNTING` 커널 컨피그가 켜져있으면 SoftIRQ로 인한 `irq time`을 delta값에서 제거합니다. 그렇지 않다면 delta값 온전히 추가합니다.
 
-```C
+```c
 void update_rq_clock(struct rq *rq)
 {
 	s64 delta;
@@ -474,7 +474,7 @@ static void update_rq_clock_task(struct rq *rq, s64 delta)
 
 다음으로는 `curr->sched_class->task_tick` 함수 포인터에 등록된 `task_tick_fair`를 확인합니다. 이름은 fair로 CFS처럼 보일 수 있지만 내용은 EEVDF입니다. 내부적으로 `for_each_sched_entity`루프를 돌면서 **`update_curr`** 함수를 호출합니다. 이는 갱신된 `clock_task`값을 기반으로 현재 실행중인 태스크가 이전 정산 이후 실제로 동작한 시간(`clock_task` - `exec_start`)을 계산하고 이를 `cgroup cpu.stat`에 실제 반영합니다.
 
-```C
+```c
 static void update_curr(struct cfs_rq *cfs_rq)
 {
 	struct sched_entity *curr = cfs_rq->curr;
@@ -504,7 +504,7 @@ static s64 update_curr_se(struct rq *rq, struct sched_entity *curr)
 
 `update_curr_se` 함수를 통해 현재 시간 (`rq->clock_task`)에서 이전 정산때의 시간 `curr->exec_start`값을 빼 `delta_exec`값을 구합니다. 이때 `delta_exec`를 현재 태스크(curr)의 `sum_exec_runtime` 누적 실행시간 필드에 그대로 더합니다. 그리고 `exec_start`를 `now`로 세팅합니다. 
 
-```C
+```c
 static inline void update_curr_task(struct task_struct *p, s64 delta_exec)
 {
    [...]
